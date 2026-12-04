@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 
 import yt_dlp
 
-from .bilibili import cookiefile_for
+from .bilibili import cookiefile_for, enrich_playlist_entries, https_url, is_bilibili_image_url
 from .config import Settings
 from .errors import friendly_error
 
@@ -55,12 +55,14 @@ def _base_opts(url: str, settings: Settings) -> dict:
 
 
 def _thumbnail(info: dict) -> str | None:
-    if info.get("thumbnail"):
-        return info["thumbnail"]
-    thumbs = info.get("thumbnails") or []
-    if thumbs:
-        return thumbs[-1].get("url")
-    return None
+    raw = info.get("thumbnail")
+    if not raw:
+        thumbs = info.get("thumbnails") or []
+        if thumbs:
+            raw = thumbs[-1].get("url")
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    return https_url(raw) if is_bilibili_image_url(raw) else raw.strip()
 
 
 def _video_view(info: dict | None) -> dict | None:
@@ -112,13 +114,14 @@ def probe_url(url: str, settings: Settings) -> dict:
         raise ProbeError("未能解析该链接，请确认网址正确")
 
     if info.get("_type") in ("playlist", "multi_video"):
-        entries: list[dict] = []
-        for raw in info.get("entries") or []:
-            if not raw:
-                continue
-            entries.append(_entry_view(raw, len(entries) + 1))
-        if not entries:
+        raw_entries = [
+            raw for raw in (info.get("entries") or []) if raw and isinstance(raw, dict)
+        ]
+        if not raw_entries:
             raise ProbeError("播放列表为空或无法读取")
+
+        enrich_playlist_entries(info, raw_entries, settings, source_url=url)
+        entries = [_entry_view(raw, idx) for idx, raw in enumerate(raw_entries, start=1)]
 
         playlist_count = int(info.get("playlist_count") or len(entries))
         video = None
