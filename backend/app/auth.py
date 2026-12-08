@@ -89,17 +89,26 @@ def delete_session(db_path: Path, token: str | None) -> None:
         conn.execute("DELETE FROM sessions WHERE sid_hash = ?", (_hash_token(token),))
 
 
+def extract_token(request: Request) -> str | None:
+    """从 Authorization Bearer 请求头或会话 Cookie 中提取会话令牌。"""
+    auth_header = request.headers.get("authorization")
+    if auth_header:
+        scheme, _, value = auth_header.strip().partition(" ")
+        if scheme.lower() == "bearer" and value.strip():
+            return value.strip()
+    return request.cookies.get(COOKIE_NAME)
+
+
 def require_auth(request: Request) -> None:
     """受保护接口的统一鉴权依赖。"""
-    settings = request.app.state.settings
-    token = request.cookies.get(COOKIE_NAME)
+    token = extract_token(request)
     if not lookup_session(request.app.state.db_path, token):
         raise HTTPException(status_code=401, detail="请先登录")
 
 
 @router.post("/login")
-def login(body: LoginBody, request: Request, response: Response) -> dict[str, bool]:
-    """校验访问密码并签发会话 Cookie。"""
+def login(body: LoginBody, request: Request, response: Response) -> dict[str, bool | str]:
+    """校验访问密码并签发会话 Cookie；客户端显式请求时同时返回令牌。"""
     settings = request.app.state.settings
     ip = request.client.host if request.client else "unknown"
     limiter: LoginRateLimiter = request.app.state.login_limiter
@@ -124,13 +133,15 @@ def login(body: LoginBody, request: Request, response: Response) -> dict[str, bo
         secure=settings.cookie_secure,
         path="/",
     )
+    if body.include_token:
+        return {"ok": True, "token": token}
     return {"ok": True}
 
 
 @router.post("/logout")
 def logout(request: Request, response: Response) -> dict[str, bool]:
     """注销当前会话。"""
-    delete_session(request.app.state.db_path, request.cookies.get(COOKIE_NAME))
+    delete_session(request.app.state.db_path, extract_token(request))
     response.delete_cookie(COOKIE_NAME, path="/")
     return {"ok": True}
 
@@ -138,5 +149,5 @@ def logout(request: Request, response: Response) -> dict[str, bool]:
 @router.get("/me")
 def me(request: Request) -> dict[str, bool]:
     """返回当前请求是否已登录，供前端决定显示登录页还是主界面。"""
-    token = request.cookies.get(COOKIE_NAME)
+    token = extract_token(request)
     return {"authenticated": lookup_session(request.app.state.db_path, token)}

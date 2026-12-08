@@ -12,6 +12,7 @@ import JobCard from './JobCard.vue'
 
 const emit = defineEmits<{
   'open-jobs': []
+  'open-account': []
 }>()
 
 const { active, refresh } = useJobs()
@@ -27,6 +28,7 @@ const submitting = ref(false)
 const playlist = computed(() => result.value?.playlist ?? null)
 const singleVideo = computed(() => result.value?.video ?? null)
 const visibleActive = computed(() => active.value.slice(0, 4))
+const probeErrorNeedsCookie = computed(() => /cookie|403|登录/i.test(probeError.value))
 
 async function probe(): Promise<void> {
   const value = url.value.trim()
@@ -123,7 +125,15 @@ async function submitPlaylist(payload: {
       class="flex items-start gap-2 rounded-xl border border-rose-300/20 bg-rose-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-rose-200"
     >
       <TriangleAlert :size="15" class="mt-0.5 shrink-0" />
-      <span>{{ probeError }}</span>
+      <span class="flex-1">{{ probeError }}</span>
+      <button
+        v-if="probeErrorNeedsCookie"
+        type="button"
+        class="shrink-0 font-medium text-cyan-300 underline underline-offset-2 transition hover:text-cyan-200"
+        @click="emit('open-account')"
+      >
+        去配置 Cookie
+      </button>
     </p>
 
     <div v-if="probing" class="glass-card flex gap-4 p-4 sm:p-5">

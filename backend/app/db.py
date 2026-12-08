@@ -84,10 +84,23 @@ CREATE TABLE IF NOT EXISTS bangumi_episodes (
     PRIMARY KEY (subscription_id, ep_id)
 );
 
+CREATE TABLE IF NOT EXISTS site_cookies (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    domains TEXT NOT NULL,
+    format TEXT NOT NULL DEFAULT 'netscape',
+    cookie_count INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    expires_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS ix_jobs_created ON jobs(created_at DESC);
 CREATE INDEX IF NOT EXISTS ix_items_job ON job_items(job_id, idx);
 CREATE INDEX IF NOT EXISTS ix_sessions_expiry ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS ix_bangumi_episodes_sub ON bangumi_episodes(subscription_id, idx);
+CREATE INDEX IF NOT EXISTS ix_site_cookies_updated ON site_cookies(updated_at DESC);
 """
 
 

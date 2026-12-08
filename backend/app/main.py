@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, 
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, bangumi, bilibili, db
+from . import auth, bangumi, bilibili, cookies, db
 from .config import APP_VERSION, ConfigError, load_settings
 from .downloader import JobCreateError, JobManager
 from .files import FileAccessError, guess_mime, list_dir, resolve_path
@@ -23,6 +23,8 @@ from .models import (
     JobCreateBody,
     ProbeBody,
     ShareLinkBody,
+    SiteCookieCreateBody,
+    SiteCookieUpdateBody,
 )
 from .probe import ProbeError, probe_url
 from .share import ShareLinkStore
@@ -249,6 +251,78 @@ def bilibili_logout(request: Request) -> dict[str, bool]:
     """删除本地哔哩哔哩登录 Cookie。"""
     bilibili.logout(request.app.state.settings)
     return {"ok": True}
+
+
+@api.get("/cookies")
+def list_site_cookies(request: Request) -> dict:
+    """列出已配置的自定义站点 Cookie 元数据（不返回 Cookie 明文）。"""
+    settings = request.app.state.settings
+    has_global = bool(settings.cookies_file and settings.cookies_file.exists())
+    return {
+        "cookies": cookies.list_site_cookies(settings),
+        "global_cookies_file": has_global,
+    }
+
+
+@api.get("/cookies/{cookie_id}")
+def get_site_cookie(cookie_id: str, request: Request, response: Response) -> dict:
+    """读取单条自定义站点 Cookie 详情及已保存的 Cookie 值。"""
+    try:
+        detail = cookies.get_site_cookie(request.app.state.settings, cookie_id)
+    except cookies.CookieConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Cookie 配置不存在")
+    response.headers["Cache-Control"] = "private, no-store"
+    return detail
+
+
+@api.post("/cookies")
+def create_site_cookie(body: SiteCookieCreateBody, request: Request) -> dict:
+    """新增自定义站点 Cookie 配置。"""
+    try:
+        return cookies.create_site_cookie(
+            request.app.state.settings,
+            name=body.name,
+            domains=body.domains,
+            content=body.content,
+            enabled=body.enabled,
+        )
+    except cookies.CookieConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@api.patch("/cookies/{cookie_id}")
+def update_site_cookie(
+    cookie_id: str, body: SiteCookieUpdateBody, request: Request
+) -> dict:
+    """更新自定义站点 Cookie 配置或切换启用状态。"""
+    try:
+        updated = cookies.update_site_cookie(
+            request.app.state.settings,
+            cookie_id,
+            name=body.name,
+            domains=body.domains,
+            content=body.content,
+            enabled=body.enabled,
+        )
+    except cookies.CookieConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Cookie 配置不存在")
+    return updated
+
+
+@api.delete("/cookies/{cookie_id}", status_code=204)
+def delete_site_cookie(cookie_id: str, request: Request) -> Response:
+    """删除自定义站点 Cookie 配置及本地文件。"""
+    try:
+        deleted = cookies.delete_site_cookie(request.app.state.settings, cookie_id)
+    except cookies.CookieConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Cookie 配置不存在")
+    return Response(status_code=204)
 
 
 def _bangumi_error(exc: Exception) -> HTTPException:

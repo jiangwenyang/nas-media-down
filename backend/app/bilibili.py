@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 
 import requests
 
+from . import cookies as site_cookies
 from .config import Settings
 
 logger = logging.getLogger(__name__)
@@ -109,11 +110,17 @@ def is_bilibili_image_url(url: str) -> bool:
 
 
 def cookiefile_for(url: str, settings: Settings) -> Path | None:
-    """为 URL 选择 Cookie 文件：B 站优先用扫码登录保存的文件。"""
+    """为 URL 选择 Cookie 文件。
+
+    优先级：B 站扫码登录 > 已启用的自定义站点 Cookie > 全局 COOKIES_FILE。
+    """
     if is_bilibili_url(url):
         managed = cookie_path(settings)
         if managed.exists() and managed.stat().st_size > 0:
             return managed
+    custom = site_cookies.match_cookiefile(url, settings)
+    if custom is not None:
+        return custom
     if settings.cookies_file and settings.cookies_file.exists():
         return settings.cookies_file
     return None

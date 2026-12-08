@@ -135,6 +135,54 @@ export interface BilibiliStatus {
   expires_at: number | null
 }
 
+export type CookieFormat = 'netscape' | 'json' | 'header'
+
+export interface SiteCookie {
+  id: string
+  name: string
+  domains: string[]
+  format: CookieFormat
+  cookie_count: number
+  enabled: boolean
+  expires_at: number | null
+  created_at: number
+  updated_at: number
+}
+
+export interface SiteCookieEntry {
+  domain: string
+  path: string
+  name: string
+  value: string
+  secure: boolean
+  http_only: boolean
+  expires: number | null
+}
+
+export interface SiteCookieDetail extends SiteCookie {
+  content: string
+  entries: SiteCookieEntry[]
+}
+
+export interface SiteCookieListResponse {
+  cookies: SiteCookie[]
+  global_cookies_file: boolean
+}
+
+export interface CreateSiteCookiePayload {
+  name: string
+  domains: string[]
+  content: string
+  enabled?: boolean
+}
+
+export interface UpdateSiteCookiePayload {
+  name?: string
+  domains?: string[]
+  content?: string
+  enabled?: boolean
+}
+
 export interface BangumiNewEp {
   title: string | null
   pub_time: string | null

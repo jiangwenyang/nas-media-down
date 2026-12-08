@@ -10,11 +10,16 @@ import type {
   BilibiliQrCode,
   BilibiliStatus,
   CreateJobPayload,
+  CreateSiteCookiePayload,
   FileListing,
   Job,
   JobDetail,
   ProbeResult,
   ShareLink,
+  SiteCookie,
+  SiteCookieDetail,
+  SiteCookieListResponse,
+  UpdateSiteCookiePayload,
 } from './types'
 
 export class ApiError extends Error {
@@ -118,6 +123,21 @@ export const api = {
   bilibiliStatus: () => request<BilibiliStatus>('/bilibili/status'),
   bilibiliLogout: () =>
     request<{ ok: boolean }>('/bilibili/logout', { method: 'POST' }),
+  listSiteCookies: () => request<SiteCookieListResponse>('/cookies'),
+  getSiteCookie: (id: string) =>
+    request<SiteCookieDetail>(`/cookies/${encodeURIComponent(id)}`),
+  createSiteCookie: (payload: CreateSiteCookiePayload) =>
+    request<SiteCookie>('/cookies', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateSiteCookie: (id: string, payload: UpdateSiteCookiePayload) =>
+    request<SiteCookie>(`/cookies/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteSiteCookie: (id: string) =>
+    request<void>(`/cookies/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   bangumiFollow: (type: 1 | 2, page = 1) =>
     request<BangumiFollowPage>(`/bangumi/follow?type=${type}&page=${page}`),
   bangumiSubscriptions: () =>

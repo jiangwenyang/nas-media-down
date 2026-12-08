@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>设置 — NAS 媒体下载器</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="header">
+        <div class="brand">
+          <img class="brand-icon" src="../icons/icon48.png" alt="" width="40" height="40" />
+          <div>
+            <h1>NAS 媒体下载器 · 扩展设置</h1>
+            <p class="subtitle">管理 NAS 服务器连接、会话登录状态与视频嗅探行为</p>
+          </div>
+        </div>
+      </header>
+
+      <main class="grid">
+        <!-- 新增 / 编辑服务器 -->
+        <section class="glass-card card">
+          <div class="card-head">
+            <h2 id="form-title">添加 NAS 服务器</h2>
+            <button type="button" id="btn-cancel-edit" class="link-btn" hidden>取消编辑</button>
+          </div>
+
+          <form id="server-form" class="stack-md" novalidate>
+            <div class="field-group">
+              <label for="srv-url">服务器地址</label>
+              <span id="srv-url-hint" class="field-hint">
+                支持局域网 IP、端口或反代路径前缀，例如 http://192.168.1.10:8080 或 https://nas.example.com/down
+              </span>
+              <input
+                id="srv-url"
+                name="url"
+                type="text"
+                class="field"
+                required
+                autocomplete="url"
+                placeholder="http://192.168.1.10:8080"
+                aria-describedby="srv-url-hint"
+                data-error="srv-url-error"
+              />
+              <div id="srv-url-error" class="field-error">
+                <span role="img" aria-label="错误">!</span> 请输入有效的 http/https 服务器地址。
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="srv-name">备注名称（可选）</label>
+              <span id="srv-name-hint" class="field-hint">
+                留空时自动使用主机名作为显示名称
+              </span>
+              <input
+                id="srv-name"
+                name="name"
+                type="text"
+                class="field"
+                placeholder="例如：家里群晖 / 公司内网"
+                aria-describedby="srv-name-hint"
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="srv-password">访问密码（可选，填写后自动登录）</label>
+              <span id="srv-password-hint" class="field-hint">
+                仅用于换取 30 天服务端会话令牌，扩展不会明文保存你的密码
+              </span>
+              <input
+                id="srv-password"
+                name="password"
+                type="password"
+                class="field"
+                autocomplete="current-password"
+                placeholder="输入 ACCESS_PASSWORD 以立即登录"
+                aria-describedby="srv-password-hint"
+              />
+            </div>
+
+            <div id="form-banner" class="banner" hidden></div>
+
+            <div class="row-gap">
+              <button type="button" id="btn-test" class="btn btn-ghost">测试连接</button>
+              <button type="submit" id="btn-save" class="btn btn-primary">保存服务器</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- 已保存服务器列表 -->
+        <section class="glass-card card">
+          <div class="card-head">
+            <h2>已配置的服务器</h2>
+            <span id="server-count" class="count-pill">0</span>
+          </div>
+
+          <div id="servers-empty" class="empty-box">
+            尚未配置任何服务器，请在左侧添加你的 NAS Media Down 地址。
+          </div>
+
+          <ul id="servers-list" class="servers-list" hidden></ul>
+        </section>
+
+        <!-- 偏好设置 -->
+        <section class="glass-card card span-2">
+          <div class="card-head">
+            <h2>探测与嗅探偏好</h2>
+          </div>
+
+          <div class="prefs-list">
+            <label class="pref-row" for="pref-auto-probe">
+              <div class="pref-text">
+                <span class="pref-title">主流视频页面自动探测</span>
+                <span class="pref-desc">
+                  在 YouTube、哔哩哔哩、Vimeo、抖音、X 等视频详情页打开扩展弹窗时，自动调用 NAS 服务端探测视频与播放列表。
+                </span>
+              </div>
+              <input id="pref-auto-probe" type="checkbox" class="pref-checkbox" />
+            </label>
+
+            <label class="pref-row" for="pref-sniffer">
+              <div class="pref-text">
+                <span class="pref-title">后台自动嗅探网页视频流（HLS / DASH / MP4）</span>
+                <span class="pref-desc">
+                  被动监听页面媒体请求并在扩展图标上显示捕获数量，适合第三方影视站快速提取 .m3u8 / .mp4 一键发送。
+                </span>
+              </div>
+              <input id="pref-sniffer" type="checkbox" class="pref-checkbox" />
+            </label>
+
+            <label class="pref-row" for="pref-notify">
+              <div class="pref-text">
+                <span class="pref-title">右键一键发送后显示系统通知</span>
+                <span class="pref-desc">
+                  通过右键菜单发送页面、链接或视频到 NAS 下载时，弹出浏览器桌面通知反馈结果。
+                </span>
+              </div>
+              <input id="pref-notify" type="checkbox" class="pref-checkbox" />
+            </label>
+          </div>
+        </section>
+      </main>
+
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    </div>
+
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

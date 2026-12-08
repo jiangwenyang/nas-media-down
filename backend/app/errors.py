@@ -22,9 +22,9 @@ def friendly_error(exc: BaseException) -> str:
     if "database is locked" in lowered:
         return "数据库繁忙（写入冲突），请稍后重试"
     if "http error 403" in lowered or "403: forbidden" in lowered:
-        return "目标站点拒绝访问（403），可能需要配置 cookies.txt（需登录或有人机验证的站点）"
+        return "目标站点拒绝访问（403），可在「账号」页添加该站点的自定义 Cookie"
     if "sign in" in lowered or "cookies" in lowered or "login required" in lowered:
-        return "该视频需要登录 Cookie，请配置 COOKIES_FILE"
+        return "该视频需要登录 Cookie，请在「账号」页添加对应站点的自定义 Cookie"
     if "private video" in lowered or "video unavailable" in lowered:
         return "视频不可用或为私享内容"
     if "http error 404" in lowered:

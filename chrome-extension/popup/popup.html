@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>NAS 媒体下载器</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="app">
+      <!-- 顶部栏 -->
+      <header class="topbar">
+        <div class="brand">
+          <img class="brand-icon" src="../icons/icon32.png" alt="" width="28" height="28" />
+          <div class="brand-text">
+            <div class="brand-title">NAS 媒体下载</div>
+            <button type="button" id="server-pill" class="server-pill" title="查看或切换服务器">
+              <span class="status-dot" id="server-dot"></span>
+              <span id="server-pill-text">检查中…</span>
+            </button>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button
+            type="button"
+            id="btn-open-web"
+            class="icon-btn"
+            title="打开 NAS Web 控制台"
+            aria-label="打开 NAS Web 控制台"
+            hidden
+          >
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 3h6v6" />
+              <path d="M10 14 21 3" />
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            id="btn-open-options"
+            class="icon-btn"
+            title="扩展设置与服务器管理"
+            aria-label="扩展设置与服务器管理"
+          >
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- 启动加载中 -->
+      <section id="view-loading" class="center-state">
+        <div class="spinner"></div>
+        <p class="muted-text">正在连接 NAS 服务器…</p>
+      </section>
+
+      <!-- 首次配置 / 登录视图 -->
+      <section id="view-auth" class="view-pad" hidden>
+        <div class="glass-card auth-card">
+          <div class="auth-header">
+            <h1 id="auth-heading">连接你的 NAS 服务</h1>
+            <p id="auth-subtitle" class="muted-text">
+              填写部署好的 NAS Media Down 地址与访问密码，登录态自动保存在本地。
+            </p>
+          </div>
+
+          <!-- 已有服务器时的快速切换 -->
+          <div id="auth-server-picker" class="field-group" hidden>
+            <label for="auth-server-select">已保存的服务器</label>
+            <select id="auth-server-select" class="field"></select>
+          </div>
+
+          <form id="auth-form" class="stack-md" novalidate>
+            <div class="field-group" id="auth-url-group">
+              <label for="auth-url">服务器地址</label>
+              <span id="auth-url-hint" class="field-hint">
+                例如 http://192.168.1.10:8080 或 https://nas.example.com
+              </span>
+              <input
+                id="auth-url"
+                name="url"
+                type="text"
+                class="field"
+                required
+                autocomplete="url"
+                placeholder="http://192.168.1.10:8080"
+                aria-describedby="auth-url-hint"
+                data-error="auth-url-error"
+              />
+              <div id="auth-url-error" class="field-error">
+                <span role="img" aria-label="错误">!</span> 请输入有效的服务器地址。
+              </div>
+            </div>
+
+            <div class="field-group" id="auth-name-group">
+              <label for="auth-name">备注名称（可选）</label>
+              <input
+                id="auth-name"
+                name="name"
+                type="text"
+                class="field"
+                placeholder="例如：家里群晖"
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="auth-password">访问密码</label>
+              <span id="auth-password-hint" class="field-hint">
+                对应服务端环境变量 ACCESS_PASSWORD
+              </span>
+              <input
+                id="auth-password"
+                name="password"
+                type="password"
+                class="field"
+                required
+                autocomplete="current-password"
+                placeholder="输入访问密码"
+                aria-describedby="auth-password-hint"
+                data-error="auth-password-error"
+              />
+              <div id="auth-password-error" class="field-error">
+                <span role="img" aria-label="错误">!</span> 请输入访问密码。
+              </div>
+            </div>
+
+            <div id="auth-status-banner" class="banner" hidden></div>
+
+            <div class="row-gap">
+              <button type="button" id="btn-test-conn" class="btn btn-ghost">
+                测试连接
+              </button>
+              <button type="submit" id="btn-auth-submit" class="btn btn-primary flex-1">
+                连接并登录
+              </button>
+            </div>
+          </form>
+
+          <div id="auth-footer-links" class="auth-footer" hidden>
+            <button type="button" id="btn-auth-new-server" class="link-btn">
+              + 添加其他服务器
+            </button>
+            <button type="button" id="btn-auth-manage" class="link-btn">
+              管理全部服务器
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 主工作区（已登录） -->
+      <div id="view-main" class="main-shell" hidden>
+        <nav class="tabs" role="tablist" aria-label="主功能切换">
+          <button
+            type="button"
+            class="tab-btn active"
+            role="tab"
+            id="tab-probe"
+            data-tab="probe"
+            aria-selected="true"
+            aria-controls="panel-probe"
+          >
+            探测下载
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            id="tab-jobs"
+            data-tab="jobs"
+            aria-selected="false"
+            aria-controls="panel-jobs"
+          >
+            下载任务
+            <span id="jobs-badge" class="count-pill" hidden>0</span>
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            id="tab-server"
+            data-tab="server"
+            aria-selected="false"
+            aria-controls="panel-server"
+          >
+            服务器
+          </button>
+        </nav>
+
+        <main class="panels">
+          <!-- Tab 1: 探测与下载 -->
+          <section id="panel-probe" class="panel" role="tabpanel" aria-labelledby="tab-probe">
+            <div class="glass-card composer-card">
+              <div class="composer-meta">
+                <span class="section-eyebrow">目标链接</span>
+                <span id="platform-badge" class="tag tag-cyan" hidden></span>
+                <button
+                  type="button"
+                  id="btn-fill-tab"
+                  class="link-btn ml-auto"
+                  title="重新填入当前标签页网址"
+                >
+                  使用当前页
+                </button>
+              </div>
+              <div class="url-row">
+                <input
+                  id="probe-url-input"
+                  type="text"
+                  class="field field-compact"
+                  placeholder="粘贴视频网址、.m3u8 或分享文本…"
+                  aria-label="视频链接"
+                />
+                <button
+                  type="button"
+                  id="btn-clear-url"
+                  class="icon-btn icon-btn-sm"
+                  title="清空链接"
+                  aria-label="清空链接"
+                  hidden
+                >
+                  ×
+                </button>
+              </div>
+              <div class="row-gap mt-sm">
+                <button type="button" id="btn-probe" class="btn btn-ghost flex-1">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8" />
+                    <path d="m21 21-4.3-4.3" />
+                  </svg>
+                  <span>探测视频</span>
+                </button>
+                <button type="button" id="btn-quick-send" class="btn btn-primary flex-1">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" x2="12" y1="15" y2="3" />
+                  </svg>
+                  <span>一键发送到 NAS</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 当前站点 Cookie 一键同步栏 -->
+            <div id="cookie-sync-bar" class="glass-card cookie-bar" hidden>
+              <div class="cookie-bar-info">
+                <div class="cookie-bar-head">
+                  <svg class="cookie-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 2a10 10 0 1 0 10 10 4 4 0 0 1-5-5 4 4 0 0 1-5-5" />
+                    <path d="M8.5 8.5v.01" />
+                    <path d="M16 15.5v.01" />
+                    <path d="M12 12v.01" />
+                    <path d="M11 17v.01" />
+                    <path d="M7 14v.01" />
+                  </svg>
+                  <span id="cookie-domain" class="cookie-domain"></span>
+                  <span id="cookie-status-tag" class="tag tag-slate" hidden></span>
+                </div>
+                <p id="cookie-bar-desc" class="muted-xs cookie-desc"></p>
+              </div>
+              <button type="button" id="btn-sync-cookie" class="btn btn-ghost btn-xs">
+                一键添加 Cookie
+              </button>
+            </div>
+
+            <!-- 探测错误 -->
+            <div id="probe-error" class="banner banner-error" hidden></div>
+
+            <!-- 探测骨架屏 -->
+            <div id="probe-skeleton" class="glass-card skeleton-card" hidden>
+              <div class="skeleton-thumb"></div>
+              <div class="skeleton-lines">
+                <div class="skeleton-bar w-40"></div>
+                <div class="skeleton-bar w-90"></div>
+                <div class="skeleton-bar w-60"></div>
+              </div>
+            </div>
+
+            <!-- 单视频探测结果 -->
+            <article id="probe-video-card" class="glass-card video-card" hidden>
+              <div class="video-row">
+                <div class="video-thumb-wrap" id="video-thumb-wrap">
+                  <img id="video-thumb" class="video-thumb" alt="" referrerpolicy="no-referrer" hidden />
+                  <video id="video-thumb-video" class="video-thumb" muted playsinline preload="metadata" hidden></video>
+                  <div id="video-thumb-fallback" class="video-thumb-fallback">VIDEO</div>
+                  <span id="video-duration" class="duration-badge"></span>
+                </div>
+                <div class="video-info">
+                  <span class="section-eyebrow">单视频</span>
+                  <h2 id="video-title" class="video-title"></h2>
+                  <p id="video-uploader" class="video-uploader"></p>
+                </div>
+              </div>
+              <div id="video-inline-preview" class="preview-drawer" hidden></div>
+              <div class="video-actions row-gap">
+                <button type="button" id="btn-preview-video" class="btn btn-ghost btn-sm" hidden>
+                  预览
+                </button>
+                <button type="button" id="btn-download-video" class="btn btn-primary flex-1">
+                  发送到 NAS 下载此视频
+                </button>
+              </div>
+            </article>
+
+            <!-- 播放列表探测结果 -->
+            <article id="probe-playlist-card" class="glass-card playlist-card" hidden>
+              <div class="playlist-head">
+                <div class="min-w-0 flex-1">
+                  <span id="playlist-eyebrow" class="section-eyebrow">播放列表</span>
+                  <h2 id="playlist-title" class="playlist-title"></h2>
+                </div>
+              </div>
+
+              <div class="playlist-toolbar">
+                <input
+                  id="playlist-search"
+                  type="search"
+                  class="field field-xs flex-1"
+                  placeholder="筛选视频标题…"
+                  aria-label="筛选播放列表"
+                />
+                <span id="playlist-selected-count" class="muted-xs">已选 0 个</span>
+                <button type="button" id="btn-playlist-toggle-all" class="btn btn-ghost btn-xs">
+                  全选
+                </button>
+              </div>
+
+              <div id="playlist-list" class="playlist-list"></div>
+
+              <p id="playlist-truncated" class="truncated-note" hidden></p>
+
+              <div class="playlist-footer">
+                <button type="button" id="btn-playlist-current" class="btn btn-ghost btn-sm" hidden>
+                  仅当前视频
+                </button>
+                <button type="button" id="btn-playlist-all" class="btn btn-ghost btn-sm">
+                  下载全部
+                </button>
+                <button type="button" id="btn-playlist-selected" class="btn btn-primary btn-sm flex-1" disabled>
+                  下载选中
+                </button>
+              </div>
+            </article>
+
+            <!-- 页面嗅探到的流媒体资源 -->
+            <section class="sniffer-section">
+              <div class="section-head">
+                <div class="section-title-row">
+                  <h3 class="section-title">页面嗅探到的媒体</h3>
+                  <span id="sniff-count" class="count-pill">0</span>
+                </div>
+                <div class="row-gap-xs">
+                  <button type="button" id="btn-rescan" class="link-btn">重新扫描</button>
+                  <button type="button" id="btn-clear-sniff" class="link-btn" hidden>清空</button>
+                </div>
+              </div>
+
+              <div id="sniff-empty" class="empty-box">
+                <p>当前页面暂未嗅探到直链视频流。</p>
+                <p id="sniff-empty-hint" class="muted-xs">
+                  播放网页视频时会自动捕获 .m3u8 / .mpd / .mp4；主流视频网站可直接点击上方「探测视频」或「一键发送到 NAS」。
+                </p>
+              </div>
+
+              <ul id="sniff-list" class="media-list" hidden></ul>
+            </section>
+          </section>
+
+          <!-- Tab 2: 下载任务 -->
+          <section id="panel-jobs" class="panel" role="tabpanel" aria-labelledby="tab-jobs" hidden>
+            <div class="section-head">
+              <h3 class="section-title">最近任务</h3>
+              <div class="row-gap-sm">
+                <button type="button" id="btn-refresh-jobs" class="link-btn">刷新</button>
+                <button type="button" id="btn-jobs-open-web" class="link-btn">Web 控制台 ↗</button>
+              </div>
+            </div>
+            <div id="jobs-error" class="banner banner-error" hidden></div>
+            <div id="jobs-empty" class="empty-box" hidden>
+              <p>服务端暂无下载任务</p>
+              <p class="muted-xs">在「探测下载」标签发送视频后，可在此实时查看进度。</p>
+            </div>
+            <ul id="jobs-list" class="jobs-list"></ul>
+          </section>
+
+          <!-- Tab 3: 服务器 -->
+          <section id="panel-server" class="panel" role="tabpanel" aria-labelledby="tab-server" hidden>
+            <div class="glass-card active-server-card">
+              <div class="section-eyebrow">当前连接</div>
+              <div class="active-server-name" id="active-server-name"></div>
+              <div class="active-server-url" id="active-server-url"></div>
+              <div class="active-server-meta" id="active-server-meta"></div>
+              <div class="row-gap mt-sm">
+                <button type="button" id="btn-server-test" class="btn btn-ghost btn-sm flex-1">
+                  测试连通性
+                </button>
+                <button type="button" id="btn-server-logout" class="btn btn-danger-ghost btn-sm">
+                  退出登录
+                </button>
+              </div>
+            </div>
+
+            <div class="section-head mt-md">
+              <div class="section-title-row">
+                <h3 class="section-title">服务器已有 Cookie</h3>
+                <span id="server-cookie-count" class="count-pill">0</span>
+              </div>
+              <button type="button" id="btn-refresh-cookies" class="link-btn">刷新</button>
+            </div>
+
+            <div id="server-cookies-error" class="banner banner-error" hidden></div>
+
+            <!-- B 站扫码登录 Cookie 状态 -->
+            <div id="server-bili-cookie" class="cookie-card cookie-card-bili" hidden>
+              <div class="cookie-card-head">
+                <span class="cookie-card-name">哔哩哔哩（扫码登录）</span>
+                <span id="server-bili-badge" class="tag tag-emerald">已登录</span>
+              </div>
+              <div id="server-bili-meta" class="cookie-card-meta"></div>
+            </div>
+
+            <!-- 全局环境变量 COOKIES_FILE 提示 -->
+            <div id="server-global-cookie" class="cookie-global-note" hidden>
+              <span>环境变量 <code>COOKIES_FILE</code> 已配置（兜底生效）</span>
+            </div>
+
+            <div id="server-cookies-empty" class="empty-box" hidden>
+              <p>服务端暂无自定义站点 Cookie</p>
+              <p class="muted-xs">在「探测下载」标签可一键添加当前页面的站点 Cookie。</p>
+            </div>
+
+            <ul id="server-cookies-list" class="cookie-list" hidden></ul>
+
+            <div class="section-head mt-md">
+              <h3 class="section-title">切换服务器</h3>
+              <button type="button" id="btn-server-options" class="link-btn">管理 / 新增</button>
+            </div>
+            <ul id="server-list" class="server-list"></ul>
+          </section>
+        </main>
+      </div>
+
+      <!-- 底部轻提示 -->
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    </div>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

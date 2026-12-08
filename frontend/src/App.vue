@@ -104,7 +104,11 @@ async function handleLogout(): Promise<void> {
 
       <main class="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
         <div :key="activeTab" class="animate-float-in">
-          <DownloadView v-if="activeTab === 'download'" @open-jobs="activeTab = 'jobs'" />
+          <DownloadView
+            v-if="activeTab === 'download'"
+            @open-jobs="activeTab = 'jobs'"
+            @open-account="activeTab = 'account'"
+          />
           <BangumiView
             v-else-if="activeTab === 'bangumi'"
             @open-account="activeTab = 'account'"

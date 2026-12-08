@@ -11,6 +11,7 @@ class LoginBody(BaseModel):
     """登录请求。"""
 
     password: str = Field(min_length=1, max_length=256)
+    include_token: bool = False
 
 
 class ProbeBody(BaseModel):
@@ -67,3 +68,21 @@ class ShareLinkBody(BaseModel):
     """为下载目录内的文件签发短期分享链接。"""
 
     path: str = Field(min_length=1, max_length=4096)
+
+
+class SiteCookieCreateBody(BaseModel):
+    """创建自定义站点 Cookie 配置。"""
+
+    name: str = Field(min_length=1, max_length=100)
+    domains: list[str] = Field(default_factory=list, max_length=20)
+    content: str = Field(min_length=1, max_length=512_000)
+    enabled: bool = True
+
+
+class SiteCookieUpdateBody(BaseModel):
+    """更新自定义站点 Cookie 配置（content 留空表示保留原 Cookie）。"""
+
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    domains: list[str] | None = Field(default=None, max_length=20)
+    content: str | None = Field(default=None, max_length=512_000)
+    enabled: bool | None = None
