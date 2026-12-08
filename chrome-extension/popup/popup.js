@@ -451,7 +451,12 @@ async function loadSniffedMedia(triggerDomScan = true) {
   appState.pageVideoResolution = null;
   if (triggerDomScan && appState.activeTab?.url && /^https?:\/\//i.test(appState.activeTab.url)) {
     try {
-      const domRes = await chrome.tabs.sendMessage(tabId, { type: 'SCAN_DOM_MEDIA' });
+      // 指定顶层 frameId=0，确保封面与标题来自真实影视页面而非子播放器 iframe
+      const domRes = await chrome.tabs.sendMessage(
+        tabId,
+        { type: 'SCAN_DOM_MEDIA' },
+        { frameId: 0 },
+      );
       if (domRes && Array.isArray(domRes.items)) {
         domItems = domRes.items;
       }

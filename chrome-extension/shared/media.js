@@ -242,7 +242,15 @@ export function classifyMediaRequest({
 export function isDirectMediaUrl(rawUrl) {
   try {
     const parsed = new URL(rawUrl);
-    return DIRECT_EXT_MAP.some((rule) => rule.re.test(parsed.pathname));
+    if (DIRECT_EXT_MAP.some((rule) => rule.re.test(parsed.pathname))) {
+      return true;
+    }
+    for (const value of parsed.searchParams.values()) {
+      if (DIRECT_EXT_MAP.some((rule) => rule.re.test(value))) {
+        return true;
+      }
+    }
+    return false;
   } catch {
     return false;
   }

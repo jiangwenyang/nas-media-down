@@ -560,11 +560,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'REPORT_DOM_MEDIA') {
     const tabId = sender.tab?.id;
+    const isIframe = typeof sender.frameId === 'number' && sender.frameId !== 0;
     if (typeof tabId === 'number' && tabId >= 0 && Array.isArray(message.items)) {
       Promise.all(
         message.items.map((item) =>
           recordMediaItem(tabId, {
             ...item,
+            // 丢弃子 iframe 的占位标题，交由顶层标签页标题兜底
+            title: isIframe || item.fromIframe ? '' : item.title || '',
             source: item.source || 'dom',
           }),
         ),

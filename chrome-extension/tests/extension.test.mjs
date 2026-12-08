@@ -145,6 +145,12 @@ test('classifyMediaRequest captures HLS/DASH/MP4 and filters segments & NAS self
 
 test('isDirectMediaUrl, guessMediaTitle, and job payload builders work cleanly', () => {
   assert.equal(isDirectMediaUrl('https://cdn.example.com/index.m3u8?e=1'), true);
+  assert.equal(
+    isDirectMediaUrl(
+      'https://lf9-csp-sign.bytetos.com/tos-cn-v-5f73e7/o8o0b8ft?x-expires=1&name=bgm.mp4',
+    ),
+    true,
+  );
   assert.equal(isDirectMediaUrl('https://www.youtube.com/watch?v=123'), false);
 
   assert.equal(guessMediaTitle('https://cdn.example.com/ep01.mp4', '第 1 集'), '第 1 集');

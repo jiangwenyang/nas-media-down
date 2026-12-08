@@ -12,6 +12,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import yt_dlp
 from yt_dlp.utils import DownloadCancelled
@@ -38,6 +39,60 @@ MIN_FREE_BYTES = 1024**3
 FLUSH_INTERVAL = 2.0
 
 _INVALID_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_DIRECT_MEDIA_EXT_RE = re.compile(r"\.(?:m3u8|mpd|mp4|m4v|webm|mkv|mov|flv)$", re.IGNORECASE)
+_RICH_EXTRACTOR_HOSTS = (
+    "youtube.com",
+    "youtu.be",
+    "bilibili.com",
+    "b23.tv",
+    "vimeo.com",
+    "twitch.tv",
+    "x.com",
+    "twitter.com",
+    "tiktok.com",
+    "douyin.com",
+    "acfun.cn",
+    "nicovideo.jp",
+    "dailymotion.com",
+)
+
+
+def _is_direct_or_generic_stream(url: str, referer: str | None) -> bool:
+    """判断 URL 是否为直链/签名流媒体（Generic 提取器缺少真实标题，应优先采用传入标题命名）。"""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if any(host == h or host.endswith(f".{h}") for h in _RICH_EXTRACTOR_HOSTS):
+        return False
+    if _DIRECT_MEDIA_EXT_RE.search(parsed.path or ""):
+        return True
+    for values in parse_qs(parsed.query).values():
+        for val in values:
+            if _DIRECT_MEDIA_EXT_RE.search(val or ""):
+                return True
+    # 浏览器扩展携带来源页且目标域名与来源页不同时，通常是无后缀签名 CDN 流（如 bytetos 等）
+    if referer:
+        ref_host = (urlparse(referer).hostname or "").lower()
+        if ref_host and ref_host != host:
+            return True
+    return False
+
+
+def _has_meaningful_title(title: str | None) -> bool:
+    cleaned = (title or "").strip()
+    if not cleaned or cleaned == "未命名视频":
+        return False
+    return not cleaned.startswith(("http://", "https://"))
+
+
+def _build_custom_outtmpl(runtime: JobRuntime, title: str) -> str:
+    """为直链/签名流构造干净的文件名模板，避免把超长签名查询串写进文件名。"""
+    stem = sanitize_filename(title, max_bytes=160)
+    if runtime.target_dir.exists() and any(
+        p.is_file() and p.stem == stem for p in runtime.target_dir.iterdir()
+    ):
+        stem = f"{stem} [{runtime.id[:8]}]"
+    escaped = stem.replace("%", "%%")
+    return f"{escaped}.%(ext)s"
 
 
 class JobCreateError(Exception):
@@ -349,6 +404,16 @@ class JobManager:
     def _build_item_opts(
         self, runtime: JobRuntime, idx: int, *, impersonate: bool = False
     ) -> dict:
+        outtmpl = "%(title).180B [%(id)s].%(ext)s"
+        item = runtime.items.get(idx)
+        if (
+            runtime.kind == "video"
+            and item is not None
+            and _has_meaningful_title(item.title)
+            and _is_direct_or_generic_stream(runtime.url, runtime.referer)
+        ):
+            outtmpl = _build_custom_outtmpl(runtime, item.title)
+
         opts: dict = {
             "quiet": True,
             "no_warnings": True,
@@ -358,7 +423,7 @@ class JobManager:
             "fragment_retries": 5,
             "format": "bv*+ba/b",
             "merge_output_format": self.settings.merge_format,
-            "outtmpl": {"default": "%(title).180B [%(id)s].%(ext)s"},
+            "outtmpl": {"default": outtmpl},
             "paths": {"home": str(runtime.target_dir)},
             "overwrites": False,
             "progress_hooks": [lambda data: self._on_progress(runtime, idx, data)],
@@ -556,8 +621,12 @@ class JobManager:
                 if downloaded and total:
                     item.progress = min(1.0, float(downloaded) / float(total))
                 info = data.get("info_dict") or {}
-                if info.get("title"):
-                    item.title = info["title"]
+                extracted_title = info.get("title")
+                extractor_key = str(info.get("extractor_key") or "")
+                if extracted_title and (
+                    extractor_key != "Generic" or not _has_meaningful_title(item.title)
+                ):
+                    item.title = extracted_title
             elif status == "finished":
                 item.status = "processing"
                 item.progress = 1.0

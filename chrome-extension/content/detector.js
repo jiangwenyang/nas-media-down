@@ -153,7 +153,9 @@
 
   function scanDomMedia() {
     const found = new Map();
-    const pageTitle = (document.title || '').trim();
+    const isTopFrame = window === window.top;
+    // 子 iframe（如第三方播放器框架）的 document.title 往往是 "CJCJ" 等无意义占位符，不作为视频标题
+    const pageTitle = isTopFrame ? (document.title || '').trim() : '';
     const videos = [...document.querySelectorAll('video')];
     const pagePoster = extractPagePoster(videos);
     let hasBlobVideo = false;
@@ -170,6 +172,7 @@
         duration: extra.duration ?? null,
         resolution: extra.resolution ?? null,
         source: 'dom',
+        fromIframe: !isTopFrame,
       });
     };
 
@@ -277,6 +280,17 @@
     }
     return false;
   });
+
+  // 动态加载的播放器（尤其是 iframe 内）在视频就绪时补报一次
+  document.addEventListener(
+    'loadedmetadata',
+    (event) => {
+      if (event.target instanceof HTMLVideoElement) {
+        reportOnce();
+      }
+    },
+    true,
+  );
 
   reportOnce();
 })();
