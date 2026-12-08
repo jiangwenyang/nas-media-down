@@ -163,6 +163,7 @@ async function recordMediaItem(tabId, item) {
     poster: persistablePoster,
     duration: item.duration ?? prev?.duration ?? null,
     resolution: item.resolution || prev?.resolution || null,
+    referer: item.referer || prev?.referer || null,
     detectedAt: prev?.detectedAt || Date.now(),
   };
   map.set(item.url, merged);
@@ -202,11 +203,53 @@ chrome.webRequest.onBeforeRequest.addListener(
 
     void recordMediaItem(details.tabId, {
       ...classified,
+      referer: details.documentUrl || (details.initiator && /^https?:\/\//i.test(details.initiator) ? `${details.initiator}/` : null),
       source: 'network',
     });
   },
   { urls: ['http://*/*', 'https://*/*'] },
 );
+
+const onBeforeSendHeadersHandler = (details) => {
+  if (!cachedPrefs.enableSniffer || details.tabId < 0) return;
+  if (details.initiator && details.initiator.startsWith('chrome-extension://')) return;
+  if (isServerUrl(details.url)) return;
+
+  const headers = details.requestHeaders || [];
+  let referer = null;
+  for (const header of headers) {
+    if ((header.name || '').toLowerCase() === 'referer' && header.value) {
+      referer = header.value;
+      break;
+    }
+  }
+  if (!referer) return;
+
+  // 若该 URL 已被嗅探或按扩展名命中流媒体，补充其真实 Referer
+  const classified = classifyMediaRequest({ url: details.url });
+  const existingMap = memoryTabMedia.get(details.tabId);
+  if (classified || existingMap?.has(details.url)) {
+    void recordMediaItem(details.tabId, {
+      ...(classified || { url: details.url }),
+      referer,
+      source: 'network',
+    });
+  }
+};
+
+try {
+  chrome.webRequest.onBeforeSendHeaders.addListener(
+    onBeforeSendHeadersHandler,
+    { urls: ['http://*/*', 'https://*/*'] },
+    ['requestHeaders', 'extraHeaders'],
+  );
+} catch {
+  chrome.webRequest.onBeforeSendHeaders.addListener(
+    onBeforeSendHeadersHandler,
+    { urls: ['http://*/*', 'https://*/*'] },
+    ['requestHeaders'],
+  );
+}
 
 chrome.webRequest.onHeadersReceived.addListener(
   (details) => {
@@ -289,7 +332,7 @@ async function notify(title, message) {
  * 一键发送到当前配置的 NAS 服务器。
  * 直接媒体流（m3u8/mpd/mp4）直接建单；网页地址优先调用服务端探测再建单。
  */
-async function quickSendToNas({ url, title = '', directOnly = false }) {
+async function quickSendToNas({ url, title = '', directOnly = false, referer = null }) {
   const cleaned = extractUrl(url);
   if (!cleaned) {
     return { ok: false, error: '未检测到有效的 http/https 链接' };
@@ -304,13 +347,20 @@ async function quickSendToNas({ url, title = '', directOnly = false }) {
   }
 
   const client = new NasApiClient(server.url, server.token);
+  const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
+  const cleanReferer = referer && /^https?:\/\//i.test(referer) ? referer : null;
 
   try {
     // 直接媒体流（HLS / DASH / MP4）直接提交任务，无需等待耗时的 yt-dlp 探测
     if (directOnly || isDirectMediaUrl(cleaned)) {
       const jobTitle = guessMediaTitle(cleaned, title);
       const res = await client.createJob(
-        buildVideoJobPayload({ url: cleaned, title: jobTitle }),
+        buildVideoJobPayload({
+          url: cleaned,
+          title: jobTitle,
+          referer: cleanReferer,
+          userAgent,
+        }),
       );
       return {
         ok: true,
@@ -321,7 +371,7 @@ async function quickSendToNas({ url, title = '', directOnly = false }) {
     }
 
     // 网页链接先探测元数据与播放列表
-    const probed = await client.probe(cleaned);
+    const probed = await client.probe(cleaned, { referer: cleanReferer, userAgent });
     if (probed.kind === 'video' && probed.video) {
       const res = await client.createJob(
         buildVideoJobPayload({
@@ -329,6 +379,8 @@ async function quickSendToNas({ url, title = '', directOnly = false }) {
           title: probed.video.title || title,
           duration: probed.video.duration,
           thumbnail: probed.video.thumbnail,
+          referer: cleanReferer,
+          userAgent,
         }),
       );
       return {
@@ -348,6 +400,8 @@ async function quickSendToNas({ url, title = '', directOnly = false }) {
             title: probed.video.title || title,
             duration: probed.video.duration,
             thumbnail: probed.video.thumbnail,
+            referer: cleanReferer,
+            userAgent,
           }),
         );
         return {
@@ -366,6 +420,8 @@ async function quickSendToNas({ url, title = '', directOnly = false }) {
             url: cleaned,
             playlist: probed.playlist,
             entries: probed.playlist.entries,
+            referer: cleanReferer,
+            userAgent,
           }),
         );
         return {
@@ -484,6 +540,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     url: targetUrl,
     title: tab?.title || '',
     directOnly,
+    referer: info.pageUrl || tab?.url || null,
   });
 
   if (result.ok) {
@@ -549,6 +606,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       url: message.url,
       title: message.title || '',
       directOnly: Boolean(message.directOnly),
+      referer: message.referer || null,
     })
       .then((res) => sendResponse(res))
       .catch((err) =>

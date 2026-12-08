@@ -92,7 +92,12 @@ def probe(body: ProbeBody, request: Request) -> dict:
     """探测 URL，返回单视频信息或播放列表条目。"""
     settings = request.app.state.settings
     try:
-        return probe_url(body.url, settings)
+        return probe_url(
+            body.url,
+            settings,
+            referer=body.referer,
+            user_agent=body.user_agent,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ProbeError as exc:

@@ -109,10 +109,15 @@ def is_bilibili_image_url(url: str) -> bool:
     return host.endswith((".hdslb.com", ".biliimg.com", ".bilibili.com"))
 
 
-def cookiefile_for(url: str, settings: Settings) -> Path | None:
+def cookiefile_for(
+    url: str,
+    settings: Settings,
+    *,
+    referer: str | None = None,
+) -> Path | None:
     """为 URL 选择 Cookie 文件。
 
-    优先级：B 站扫码登录 > 已启用的自定义站点 Cookie > 全局 COOKIES_FILE。
+    优先级：B 站扫码登录 > 已启用的自定义站点 Cookie（目标 URL 优先，其次来源页 Referer）> 全局 COOKIES_FILE。
     """
     if is_bilibili_url(url):
         managed = cookie_path(settings)
@@ -121,6 +126,10 @@ def cookiefile_for(url: str, settings: Settings) -> Path | None:
     custom = site_cookies.match_cookiefile(url, settings)
     if custom is not None:
         return custom
+    if referer:
+        ref_custom = site_cookies.match_cookiefile(referer, settings)
+        if ref_custom is not None:
+            return ref_custom
     if settings.cookies_file and settings.cookies_file.exists():
         return settings.cookies_file
     return None

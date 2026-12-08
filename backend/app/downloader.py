@@ -21,7 +21,14 @@ from .bilibili import cookiefile_for
 from .config import Settings
 from .errors import friendly_error
 from .models import JobCreateBody
-from .probe import validate_url
+from .probe import (
+    apply_http_context,
+    impersonate_available,
+    needs_impersonate_retry,
+    sanitize_referer,
+    sanitize_user_agent,
+    validate_url,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +109,8 @@ class JobRuntime:
     playlist_title: str | None = None
     playlist_count: int | None = None
     items_spec: str | None = None
+    referer: str | None = None
+    user_agent: str | None = None
     status: str = "queued"
     error: str | None = None
     progress: float = 0.0
@@ -213,6 +222,8 @@ class JobManager:
             playlist_title=playlist_title,
             playlist_count=playlist_count,
             items_spec=items_spec,
+            referer=sanitize_referer(body.referer),
+            user_agent=sanitize_user_agent(body.user_agent),
         )
 
         runtime.pending = len(runtime.items)
@@ -335,7 +346,9 @@ class JobManager:
 
     # --------------------------------------------------------------- execution
 
-    def _build_item_opts(self, runtime: JobRuntime, idx: int) -> dict:
+    def _build_item_opts(
+        self, runtime: JobRuntime, idx: int, *, impersonate: bool = False
+    ) -> dict:
         opts: dict = {
             "quiet": True,
             "no_warnings": True,
@@ -356,12 +369,17 @@ class JobManager:
             opts["noplaylist"] = True
         else:
             opts["playlist_items"] = str(idx)
-        cookiefile = cookiefile_for(runtime.url, self.settings)
+        cookiefile = cookiefile_for(runtime.url, self.settings, referer=runtime.referer)
         if cookiefile:
             opts["cookiefile"] = str(cookiefile)
         if shutil.which("deno"):
             opts["js_runtimes"] = {"deno": {}}
-        return opts
+        return apply_http_context(
+            opts,
+            referer=runtime.referer,
+            user_agent=runtime.user_agent,
+            impersonate=impersonate,
+        )
 
     def _run_item(self, job_id: str, idx: int) -> None:
         """下载任务中的一个视频条目；多个条目由线程池并发执行。"""
@@ -394,8 +412,28 @@ class JobManager:
 
         runtime.target_dir.mkdir(parents=True, exist_ok=True)
         try:
-            with yt_dlp.YoutubeDL(self._build_item_opts(runtime, idx)) as ydl:
-                ydl.download([runtime.url])
+            try:
+                with yt_dlp.YoutubeDL(self._build_item_opts(runtime, idx)) as ydl:
+                    ydl.download([runtime.url])
+            except DownloadCancelled:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                if (
+                    not runtime.cancel.is_set()
+                    and needs_impersonate_retry(exc)
+                    and impersonate_available()
+                ):
+                    logger.info(
+                        "下载遇到浏览器指纹校验，启用 curl-cffi 重试：%s / 条目 %s",
+                        runtime.id,
+                        idx,
+                    )
+                    with yt_dlp.YoutubeDL(
+                        self._build_item_opts(runtime, idx, impersonate=True)
+                    ) as ydl:
+                        ydl.download([runtime.url])
+                else:
+                    raise
         except DownloadCancelled:
             self._mark_item(runtime, idx, "cancelled", error="已取消")
         except Exception as exc:  # noqa: BLE001 - 统一转成用户可读错误

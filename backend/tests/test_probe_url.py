@@ -316,3 +316,84 @@ def test_probe_bilibili_enrichment_failure_gracefully_degrades(
 
     result = probe_url("https://www.bilibili.com/video/BV1Rm421N7Jy/", settings)
     assert result["playlist"]["entries"][0]["title"] == "第 1 个视频"
+
+
+def test_http_context_and_impersonate_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = make_settings(tmp_path)
+    seen_opts: list[dict] = []
+
+    class RetryingYoutubeDL:
+        def __init__(self, opts: dict) -> None:
+            self.opts = opts
+            seen_opts.append(opts)
+
+        def __enter__(self) -> RetryingYoutubeDL:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def extract_info(self, url: str, download: bool = False) -> dict:  # noqa: ARG002
+            if len(seen_opts) == 1:
+                raise probe.yt_dlp.utils.DownloadError(
+                    'ERROR: [generic] Got HTTP Error 403 caused by Cloudflare anti-bot challenge; try again with --extractor-args "generic:impersonate"'
+                )
+            return {"id": "ready2", "title": "Ready or Not 2"}
+
+    monkeypatch.setattr(probe.yt_dlp, "YoutubeDL", RetryingYoutubeDL)
+    monkeypatch.setattr(probe, "impersonate_available", lambda: True)
+
+    result = probe_url(
+        "https://v2.ddys.app/v2/movie/Ready.or.Not.2.mp4",
+        settings,
+        referer="https://ddys.app/ready-or-not-2/",
+        user_agent="Mozilla/5.0 TestChrome/131.0",
+    )
+
+    assert result["kind"] == "video"
+    assert result["video"]["title"] == "Ready or Not 2"
+    assert len(seen_opts) == 2
+    assert seen_opts[0]["http_headers"] == {
+        "Referer": "https://ddys.app/ready-or-not-2/",
+        "User-Agent": "Mozilla/5.0 TestChrome/131.0",
+    }
+    assert "impersonate" not in seen_opts[0]
+    assert seen_opts[1]["http_headers"] == {"Referer": "https://ddys.app/ready-or-not-2/"}
+    assert seen_opts[1]["extractor_args"]["generic"]["impersonate"] == ["chrome"]
+    assert str(seen_opts[1]["impersonate"]) == "chrome"
+
+
+def test_cookiefile_for_falls_back_to_referer(tmp_path: Path) -> None:
+    from app import cookies, db
+
+    settings = make_settings(tmp_path)
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    db.init_db(settings.data_dir / "nas-media-down.db")
+
+    saved = cookies.create_site_cookie(
+        settings,
+        name="ddys",
+        domains=["ddys.app"],
+        content=".ddys.app\tTRUE\t/\tTRUE\t1999999999\tvis\tok\n",
+    )
+    expected = cookies.cookie_file_path(settings, saved["id"])
+    assert (
+        bilibili.cookiefile_for(
+            "https://cdn.other-host.example/movie.mp4",
+            settings,
+            referer="https://ddys.app/movie/1/",
+        )
+        == expected
+    )
+
+
+def test_needs_impersonate_retry_covers_ssl_eof_and_403() -> None:
+    assert probe.needs_impersonate_retry(
+        RuntimeError(
+            "Unable to download webpage: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol"
+        )
+    )
+    assert probe.needs_impersonate_retry(RuntimeError("HTTP Error 403: Forbidden"))
+    assert not probe.needs_impersonate_retry(RuntimeError("HTTP Error 404: Not Found"))

@@ -155,19 +155,25 @@ test('isDirectMediaUrl, guessMediaTitle, and job payload builders work cleanly',
     title: '测试视频',
     duration: 120,
     thumbnail: 'https://example.com/t.jpg',
+    referer: 'https://ddys.app/movie/',
+    userAgent: 'Mozilla/5.0 Chrome/131',
   });
   assert.equal(videoPayload.kind, 'video');
   assert.equal(videoPayload.entries.length, 1);
   assert.equal(videoPayload.entries[0].index, 1);
+  assert.equal(videoPayload.referer, 'https://ddys.app/movie/');
+  assert.equal(videoPayload.user_agent, 'Mozilla/5.0 Chrome/131');
 
   const plPayload = buildPlaylistJobPayload({
     url: 'https://example.com/pl',
     playlist: { id: 'PL1', title: '合集' },
     entries: [{ index: 2, title: 'P2', duration: 60, thumbnail: null }],
+    referer: 'https://example.com/list',
   });
   assert.equal(plPayload.kind, 'playlist');
   assert.equal(plPayload.playlist_title, '合集');
   assert.equal(plPayload.entries[0].index, 2);
+  assert.equal(plPayload.referer, 'https://example.com/list');
 });
 
 test('NasApiClient builds URLs, sends Bearer token, and parses errors', async () => {

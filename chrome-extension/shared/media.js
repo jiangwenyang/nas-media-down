@@ -343,8 +343,15 @@ export function parseHlsPreviewInfo(text) {
 /**
  * 构造单视频下载任务请求体。
  */
-export function buildVideoJobPayload({ url, title, duration = null, thumbnail = null }) {
-  return {
+export function buildVideoJobPayload({
+  url,
+  title,
+  duration = null,
+  thumbnail = null,
+  referer = null,
+  userAgent = null,
+}) {
+  const payload = {
     url,
     kind: 'video',
     entries: [
@@ -356,13 +363,22 @@ export function buildVideoJobPayload({ url, title, duration = null, thumbnail = 
       },
     ],
   };
+  if (referer && /^https?:\/\//i.test(referer)) payload.referer = referer;
+  if (userAgent && typeof userAgent === 'string') payload.user_agent = userAgent;
+  return payload;
 }
 
 /**
  * 构造播放列表下载任务请求体。
  */
-export function buildPlaylistJobPayload({ url, playlist, entries }) {
-  return {
+export function buildPlaylistJobPayload({
+  url,
+  playlist,
+  entries,
+  referer = null,
+  userAgent = null,
+}) {
+  const payload = {
     url,
     kind: 'playlist',
     playlist_id: playlist.id ?? null,
@@ -374,4 +390,7 @@ export function buildPlaylistJobPayload({ url, playlist, entries }) {
       thumbnail: entry.thumbnail ?? null,
     })),
   };
+  if (referer && /^https?:\/\//i.test(referer)) payload.referer = referer;
+  if (userAgent && typeof userAgent === 'string') payload.user_agent = userAgent;
+  return payload;
 }

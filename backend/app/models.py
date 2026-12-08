@@ -18,6 +18,8 @@ class ProbeBody(BaseModel):
     """URL 探测请求。"""
 
     url: str = Field(min_length=1, max_length=4096)
+    referer: str | None = Field(default=None, max_length=4096)
+    user_agent: str | None = Field(default=None, max_length=1024)
 
 
 class JobItemInput(BaseModel):
@@ -36,6 +38,8 @@ class JobCreateBody(BaseModel):
     kind: Literal["video", "playlist"] = "video"
     playlist_id: str | None = Field(default=None, max_length=500)
     playlist_title: str | None = Field(default=None, max_length=500)
+    referer: str | None = Field(default=None, max_length=4096)
+    user_agent: str | None = Field(default=None, max_length=1024)
     entries: list[JobItemInput] = Field(min_length=1, max_length=2000)
 
 

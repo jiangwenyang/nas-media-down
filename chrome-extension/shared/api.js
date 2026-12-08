@@ -132,10 +132,13 @@ export class NasApiClient {
     return this.request('/auth/logout', { method: 'POST', timeoutMs: 10000 });
   }
 
-  probe(url) {
+  probe(url, { referer = null, userAgent = null } = {}) {
+    const body = { url };
+    if (referer && /^https?:\/\//i.test(referer)) body.referer = referer;
+    if (userAgent && typeof userAgent === 'string') body.user_agent = userAgent;
     return this.request('/probe', {
       method: 'POST',
-      body: JSON.stringify({ url }),
+      body: JSON.stringify(body),
       timeoutMs: 120000,
     });
   }

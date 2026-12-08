@@ -160,6 +160,7 @@ const appState = {
   probing: false,
   submitting: false,
   probeTargetUrl: '',
+  probeReferer: null,
   probeResult: null,
   playlistSelected: new Set(),
 
@@ -755,7 +756,7 @@ function renderSniffedMedia() {
     probeBtn.addEventListener('click', () => {
       els.probeUrlInput.value = item.url;
       updateUrlInputMeta(item.url);
-      void runProbe(item.url);
+      void runProbe(item.url, item.referer || currentTabReferer());
     });
 
     const copyBtn = document.createElement('button');
@@ -785,15 +786,22 @@ function renderSniffedMedia() {
   }
 }
 
+function currentTabReferer() {
+  const tabUrl = appState.activeTab?.url || '';
+  return /^https?:\/\//i.test(tabUrl) ? tabUrl : null;
+}
+
 async function sendDirectMedia(item, pageTitle, buttonEl) {
   if (!appState.client) return;
   const origText = buttonEl.textContent;
   buttonEl.disabled = true;
   buttonEl.textContent = '发送中…';
+  const referer = item.referer || currentTabReferer();
+  const userAgent = navigator.userAgent;
 
   try {
     if (item.kind === 'EMBED') {
-      const probed = await appState.client.probe(item.url);
+      const probed = await appState.client.probe(item.url, { referer, userAgent });
       if (probed.kind === 'video' && probed.video) {
         const res = await appState.client.createJob(
           buildVideoJobPayload({
@@ -801,6 +809,8 @@ async function sendDirectMedia(item, pageTitle, buttonEl) {
             title: probed.video.title || item.title || pageTitle,
             duration: probed.video.duration,
             thumbnail: probed.video.thumbnail,
+            referer,
+            userAgent,
           }),
         );
         buttonEl.textContent = '已发送 ✓';
@@ -810,6 +820,7 @@ async function sendDirectMedia(item, pageTitle, buttonEl) {
       }
       // 如果是播放列表，直接展示选择界面
       appState.probeTargetUrl = item.url;
+      appState.probeReferer = referer;
       appState.probeResult = probed;
       renderProbeResult();
       buttonEl.disabled = false;
@@ -828,6 +839,8 @@ async function sendDirectMedia(item, pageTitle, buttonEl) {
         title,
         duration: item.duration ?? null,
         thumbnail: thumb,
+        referer,
+        userAgent,
       }),
     );
     buttonEl.textContent = '已发送 ✓';
@@ -861,7 +874,7 @@ function clearProbeResult() {
   setBanner(els.probeError, '');
 }
 
-async function runProbe(rawInput = els.probeUrlInput.value) {
+async function runProbe(rawInput = els.probeUrlInput.value, explicitReferer = null) {
   if (!appState.client || appState.probing) return;
   const target = extractUrl(rawInput);
   if (!target) {
@@ -869,15 +882,20 @@ async function runProbe(rawInput = els.probeUrlInput.value) {
     return;
   }
 
+  const matchedSniff = appState.sniffedItems.find((i) => i.url === target);
+  const referer = explicitReferer || matchedSniff?.referer || currentTabReferer();
+  const userAgent = navigator.userAgent;
+
   appState.probing = true;
   appState.probeTargetUrl = target;
+  appState.probeReferer = referer;
   clearProbeResult();
   els.probeSkeleton.hidden = false;
   els.btnProbe.disabled = true;
   els.btnQuickSend.disabled = true;
 
   try {
-    const result = await appState.client.probe(target);
+    const result = await appState.client.probe(target, { referer, userAgent });
     appState.probeResult = result;
     renderProbeResult();
   } catch (error) {
@@ -1144,11 +1162,17 @@ async function handleQuickSend() {
   const origLabel = labelSpan ? labelSpan.textContent : '一键发送到 NAS';
   if (labelSpan) labelSpan.textContent = '发送中…';
 
+  const matchedSniff = appState.sniffedItems.find((i) => i.url === target);
+  const referer = matchedSniff?.referer || currentTabReferer();
+  const userAgent = navigator.userAgent;
+
   try {
     // 1. 直接媒体流跳过 probe 直接建单
     if (isDirectMediaUrl(target)) {
       const title = guessMediaTitle(target, appState.activeTab?.title || '');
-      const res = await appState.client.createJob(buildVideoJobPayload({ url: target, title }));
+      const res = await appState.client.createJob(
+        buildVideoJobPayload({ url: target, title, referer, userAgent }),
+      );
       showToast(`已加入 NAS 下载队列（共 ${res.item_count} 个视频）`, 'success');
       void refreshJobs(true);
       return;
@@ -1157,8 +1181,9 @@ async function handleQuickSend() {
     // 2. 已探测且仍是同一链接时直接下载
     let probed = appState.probeTargetUrl === target ? appState.probeResult : null;
     if (!probed) {
-      probed = await appState.client.probe(target);
+      probed = await appState.client.probe(target, { referer, userAgent });
       appState.probeTargetUrl = target;
+      appState.probeReferer = referer;
       appState.probeResult = probed;
       renderProbeResult();
     }
@@ -1170,6 +1195,8 @@ async function handleQuickSend() {
           title: probed.video.title,
           duration: probed.video.duration,
           thumbnail: probed.video.thumbnail,
+          referer,
+          userAgent,
         }),
       );
       showToast(`已加入 NAS 下载队列：${probed.video.title}（${res.item_count}）`, 'success');
@@ -1185,6 +1212,8 @@ async function handleQuickSend() {
             title: probed.video.title,
             duration: probed.video.duration,
             thumbnail: probed.video.thumbnail,
+            referer,
+            userAgent,
           }),
         );
         showToast(
@@ -1853,6 +1882,8 @@ function bindEvents() {
         title: v.title,
         duration: v.duration,
         thumbnail: v.thumbnail,
+        referer: appState.probeReferer || currentTabReferer(),
+        userAgent: navigator.userAgent,
       }),
       els.btnDownloadVideo,
     );
@@ -1880,6 +1911,8 @@ function bindEvents() {
         title: v.title,
         duration: v.duration,
         thumbnail: v.thumbnail,
+        referer: appState.probeReferer || currentTabReferer(),
+        userAgent: navigator.userAgent,
       }),
       els.btnPlaylistCurrent,
     );
@@ -1893,6 +1926,8 @@ function bindEvents() {
         url: appState.probeTargetUrl,
         playlist: pl,
         entries: pl.entries,
+        referer: appState.probeReferer || currentTabReferer(),
+        userAgent: navigator.userAgent,
       }),
       els.btnPlaylistAll,
     );
@@ -1907,6 +1942,8 @@ function bindEvents() {
         url: appState.probeTargetUrl,
         playlist: pl,
         entries: picked,
+        referer: appState.probeReferer || currentTabReferer(),
+        userAgent: navigator.userAgent,
       }),
       els.btnPlaylistSelected,
     );
